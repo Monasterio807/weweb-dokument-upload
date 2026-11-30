@@ -591,7 +591,15 @@ export default {
     // A-087 G5b-16: Fokus in die Löschen-Rückfrage (auf «Abbrechen») und beim Schliessen zurück zum Auslöser.
     deleteTarget(neu, alt) {
       if (neu && !alt) this.$nextTick(() => { this._loeschOpener = dialogOeffnen(this.$refs.loeschDlg, { startFokus: this.$refs.loeschStart }); });
-      else if (!neu && alt) { dialogSchliessen(this._loeschOpener); this._loeschOpener = null; }
+      else if (!neu && alt) {
+        // Läuft das Löschen, gibt erst das Ende den Fokus zurück (der Zeilenknopf ist solange gesperrt).
+        if (this.deleting) this._fokusNachLoeschen = this._loeschOpener;
+        else this.fokusZurueck(this._loeschOpener, this.ersatzFokus());
+        this._loeschOpener = null;
+      }
+    },
+    deleting(v, alt) {
+      if (!v && alt && this._fokusNachLoeschen) { this.fokusZurueck(this._fokusNachLoeschen, this.ersatzFokus()); this._fokusNachLoeschen = null; }
     },
   },
 
@@ -1050,6 +1058,21 @@ export default {
 
     confirmDelete(doc) {
       this.deleteTarget = doc;
+    },
+    // A-087: Fokus nach dem Schliessen zurück zum Auslöser. Ist der Auslöser weg (Zeile gelöscht) oder gesperrt,
+    // auf ein festes Ersatz-Ziel, damit der Fokus nicht auf der Seite verloren geht.
+    fokusZurueck(opener, ersatz) {
+      this.$nextTick(() => {
+        if (opener && opener.isConnected !== false && !opener.disabled) { dialogSchliessen(opener); return; }
+        if (ersatz && typeof ersatz.focus === 'function') {
+          if (typeof ersatz.hasAttribute === 'function' && !ersatz.hasAttribute('tabindex')) ersatz.setAttribute('tabindex', '-1');
+          ersatz.focus();
+        }
+      });
+    },
+    ersatzFokus() {
+      const el = this.$el && typeof this.$el.querySelector === 'function' ? this.$el : null;
+      return el ? (el.querySelector('#du-t-liste') || el.querySelector('#du-t-upload')) : null;
     },
     // A-087 G5b-16: Escape = «Abbrechen», Tab bleibt in der Rückfrage.
     loeschTaste(ev) {

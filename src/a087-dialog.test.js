@@ -60,3 +60,18 @@ test('A-087 G5b-16: Öffnen setzt den Fokus auf Abbrechen, Schliessen gibt ihn d
     assert.equal(fokus, 'ausloeser');
   } finally { delete globalThis.document; }
 });
+
+test('A-087 G5b-16: während des Löschens wartet der Fokus, danach Ersatz-Ziel, wenn die Zeile weg ist', () => {
+  const vm = makeVm();
+  let fokus = null;
+  const zeile = { isConnected: true, disabled: true, focus() { fokus = 'zeile'; } };
+  const liste = { hasAttribute: () => true, setAttribute() {}, focus() { fokus = 'liste'; } };
+  vm.$el = { querySelector: (sel) => (sel === '#du-t-liste' ? liste : null) };
+  vm._loeschOpener = zeile;
+  vm.deleting = 'd1';
+  options.watch.deleteTarget.call(vm, null, { id: 'd1' });
+  assert.equal(fokus, null);
+  zeile.isConnected = false;
+  options.watch.deleting.call(vm, null, 'd1');
+  assert.equal(fokus, 'liste');
+});
