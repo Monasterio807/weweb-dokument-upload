@@ -395,7 +395,6 @@
 </template>
 
 <script>
-import { dialogOeffnen, dialogSchliessen, dialogTaste } from './dialog-fokus.js';
 /**
  * WeWeb Coded Component — Dokument-Upload (HR am Tisch / imploya)
  * Erlaubt das Hochladen von HR-Dokumenten (PDF, JPG, PNG, DOCX) ins Supabase Storage.
@@ -444,6 +443,8 @@ function hrkEnsureBrandFont() {
   } catch (e) { /* Georgia als Rueckfall */ }
 }
 
+// A-087: Dialog-Baustein (Kopie des Masters in Coded-Components-Vorlage, nicht hier ändern).
+import { dialogOeffnen, dialogSchliessen, dialogTaste } from './dialog-fokus.js';
 export default {
   props: {
     content: { type: Object, required: true },
