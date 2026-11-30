@@ -377,13 +377,13 @@
 
         <!-- ── Lösch-Bestätigung Modal ── -->
         <div v-if="deleteTarget" class="modal-overlay" role="presentation" @click.self="deleteTarget = null">
-          <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <div ref="loeschDlg" class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" @keydown="loeschTaste">
             <h2 id="modal-title" class="modal-title">Dokument löschen?</h2>
             <p class="modal-body">
               Willst du <strong>{{ docLabel(deleteTarget).name }}</strong><template v-if="employeeName(deleteTarget.employee_id)"> für {{ employeeName(deleteTarget.employee_id) }}</template> löschen? Es verschwindet aus deiner Liste und wird <strong>archiviert</strong>. Endgültig gelöscht wird nichts, weil du Unterlagen aufbewahren musst. Aus dem Archiv kannst du es jederzeit zurückholen.
             </p>
             <div class="modal-actions">
-              <button type="button" class="du-bk" @click="deleteTarget = null">Abbrechen</button>
+              <button ref="loeschStart" type="button" class="du-bk" @click="deleteTarget = null">Abbrechen</button>
               <button type="button" class="du-del" @click="deleteFile(deleteTarget)">Löschen</button>
             </div>
           </div>
@@ -395,6 +395,7 @@
 </template>
 
 <script>
+import { dialogOeffnen, dialogSchliessen, dialogTaste } from './dialog-fokus.js';
 /**
  * WeWeb Coded Component — Dokument-Upload (HR am Tisch / imploya)
  * Erlaubt das Hochladen von HR-Dokumenten (PDF, JPG, PNG, DOCX) ins Supabase Storage.
@@ -587,6 +588,11 @@ export default {
     // Live-Clearing (DESIGN-SYSTEM §9): Fehler verschwindet, sobald die Bedingung erfuellt ist
     employeeId(v) { this.clearFieldError('employee', !!v); },
     category()    { this.clearFieldError('employee', !this.employeeRequired || !!this.employeeId); },
+    // A-087 G5b-16: Fokus in die Löschen-Rückfrage (auf «Abbrechen») und beim Schliessen zurück zum Auslöser.
+    deleteTarget(neu, alt) {
+      if (neu && !alt) this.$nextTick(() => { this._loeschOpener = dialogOeffnen(this.$refs.loeschDlg, { startFokus: this.$refs.loeschStart }); });
+      else if (!neu && alt) { dialogSchliessen(this._loeschOpener); this._loeschOpener = null; }
+    },
   },
 
   mounted() {
@@ -1044,6 +1050,10 @@ export default {
 
     confirmDelete(doc) {
       this.deleteTarget = doc;
+    },
+    // A-087 G5b-16: Escape = «Abbrechen», Tab bleibt in der Rückfrage.
+    loeschTaste(ev) {
+      dialogTaste(ev, this.$refs.loeschDlg, { schliessen: () => { this.deleteTarget = null; } });
     },
 
     // A7 (14.11.2026, Corina Karte 709 / Antwort 410): «Löschen» legt die Datei ins Archiv, sie bleibt aufbewahrt.
