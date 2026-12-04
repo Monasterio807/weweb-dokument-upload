@@ -1048,10 +1048,11 @@ export default {
 
     // A7 (14.11.2026, Corina Karte 709 / Antwort 410): «Löschen» legt die Datei ins Archiv, sie bleibt aufbewahrt.
     // Gleicher Weg wie in «Meine Dokumente»: Edge Function delete-own-document, nie ein DELETE auf Zeile oder Datei.
+    // G5b-17 (A-086): Fehler beim Löschen steht in der Liste beim Knopf (downloadError), nicht oben beim Upload-Feld.
     async deleteFile(doc) {
       this.deleteTarget = null;
       this.deleting = doc.id;
-      this.uploadError = '';
+      this.downloadError = '';
       try {
         const res = await this.authedFetch(
           `${this.baseUrl}/functions/v1/delete-own-document`,
@@ -1067,10 +1068,10 @@ export default {
           this.emitEvent('deleted', { id: doc.id });
         } else {
           console.error('[dokument-upload] Archivieren fehlgeschlagen:', doc.id, res.status);
-          this.uploadError = 'Löschen hat nicht geklappt. Bitte versuche es nochmal.';
+          this.downloadError = 'Löschen hat nicht geklappt. Bitte versuche es nochmal.';
         }
       } catch (e) {
-        this.uploadError = 'Löschen hat nicht geklappt. Bitte versuche es nochmal.';
+        this.downloadError = 'Löschen hat nicht geklappt. Bitte versuche es nochmal.';
       } finally {
         this.deleting = null;
       }
