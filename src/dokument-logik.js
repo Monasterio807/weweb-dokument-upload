@@ -239,8 +239,61 @@ export async function dokumentZuordnen({ authedFetch, baseUrl, headers, docId, e
   return { ok: false, satz: MSG_ZUORDNUNG_FEHLT };
 }
 
-// Erfolgstitel nach dem Import; solange die Zuordnung offen ist, nicht «fertig» melden.
-export function importTitel({ created, zuordnungOffen }) {
-  const basis = 'Mitarbeiter ' + (created ? 'angelegt' : 'aktualisiert');
-  return zuordnungOffen ? basis + ', Dokument noch nicht zugeordnet' : basis;
+// Titel der Ergebnis-Karte. A-233: er nennt die gespeicherte Person; eine bestehende Person
+// heisst nicht «aktualisiert», denn ihre Daten bleiben. Solange die Zuordnung offen ist, nicht «fertig» melden.
+export function importTitel({ created, name, zuordnungOffen }) {
+  const basis = created ? 'Neue Person angelegt' : 'Person war schon erfasst';
+  const mitName = name ? `${basis}: ${name}` : basis;
+  return zuordnungOffen ? mitName + ', Dokument noch nicht zugeordnet' : mitName;
+}
+
+// A-233: mehrere passende Personen (Function antwortet 409 «person_mehrdeutig»). Fester Satz,
+// gleicher Wortlaut wie MEHRDEUTIG_SATZ in import-contract-employee.
+export const MSG_PERSON_MEHRDEUTIG =
+  'Mehrere Personen passen zu diesem Vertrag. Darum haben wir niemanden neu angelegt und keinen Vertragsentwurf erstellt. Das Dokument ist gespeichert. Lege es bitte in der Akte der richtigen Person ab.';
+
+// A-233 (Teil B): Zwei Verträge derselben Person heissen in der Liste gleich. Erzeugte Verträge
+// tragen die Fall-Nummer im Speicherpfad; Pensum und Beginn stehen in contract_cases.
+const VERTRAG_PFAD_RE = /\/generiert\/vertrag-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.pdf$/i;
+
+export function fallIdAusPfad(filePath) {
+  const m = VERTRAG_PFAD_RE.exec(String(filePath || ''));
+  return m ? m[1].toLowerCase() : null;
+}
+
+// Wortlaut und Regeln 1:1 wie vertragsDetail in weweb-meine-faelle (A-165, E-A165-1):
+// fehlende oder ungueltige Werte ergeben nichts, nichts wird geraten.
+export function vertragsDetail(fall) {
+  if (!fall) return '';
+  const teile = [];
+  const roh = fall.workload_percent;
+  const pct = (roh === null || roh === undefined || roh === '') ? NaN : Math.round(Number(roh) * 10) / 10;
+  if (Number.isFinite(pct) && pct > 0) {
+    teile.push(`Pensum ${String(pct).replace('.', ',')}\u00a0%`);
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(fall.employment_start || ''));
+  if (m) teile.push(`Beginn ${m[3]}.${m[2]}.${m[1]}`);
+  return teile.join(', ');
+}
+
+/**
+ * Vertragsfaelle zu den Dokumenten laden: { fallId: fall }. Eine Sammelabfrage, RLS filtert.
+ * Scheitert sie, bleibt die Liste ohne Zusatzzeile (kein Fehlersatz: nichts Falsches steht da).
+ */
+export async function ladeVertragsFaelle({ documents, authedFetch, baseUrl, headers }) {
+  const ids = [...new Set((documents || []).map((d) => fallIdAusPfad(d && d.file_path)).filter(Boolean))];
+  if (!ids.length) return {};
+  try {
+    const r = await authedFetch(
+      `${baseUrl}/rest/v1/contract_cases?id=in.(${ids.join(',')})&select=id,workload_percent,employment_start`,
+      { headers: { ...headers, Accept: 'application/json' } }
+    );
+    if (!r || !r.ok) return {};
+    const rows = await r.json();
+    const map = {};
+    (Array.isArray(rows) ? rows : []).forEach((c) => { if (c && c.id) map[String(c.id).toLowerCase()] = c; });
+    return map;
+  } catch (e) {
+    return {};
+  }
 }

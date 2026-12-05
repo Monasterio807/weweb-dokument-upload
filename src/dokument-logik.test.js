@@ -24,6 +24,10 @@ import {
   MSG_ZUORDNUNG_FEHLT,
   importTitel,
   dokumentZuordnen,
+  MSG_PERSON_MEHRDEUTIG,
+  fallIdAusPfad,
+  vertragsDetail,
+  ladeVertragsFaelle,
 } from './dokument-logik.js';
 
 // Live-CHECK employee_documents_category_check, per SELECT am 28.09.2026 gelesen
@@ -275,14 +279,71 @@ describe('dokumentZuordnen (G5b-15)', () => {
   });
 });
 
-// A-013 Nachbesserung: Erfolgstitel abschwaechen, solange die Zuordnung offen ist.
+// A-013 / A-233: Titel der Ergebnis-Karte.
 describe('importTitel', () => {
-  it('Zuordnung ok: klarer Erfolgstitel', () => {
-    expect(importTitel({ created: true, zuordnungOffen: false })).toBe('Mitarbeiter angelegt');
-    expect(importTitel({ created: false, zuordnungOffen: false })).toBe('Mitarbeiter aktualisiert');
+  it('neue Person mit Namen', () => {
+    expect(importTitel({ created: true, name: 'Anna Muster', zuordnungOffen: false })).toBe('Neue Person angelegt: Anna Muster');
+  });
+  it('bestehende Person heisst nicht «aktualisiert»', () => {
+    const t = importTitel({ created: false, name: 'Anna Muster', zuordnungOffen: false });
+    expect(t).toBe('Person war schon erfasst: Anna Muster');
+    expect(t).not.toMatch(/aktualisiert/);
+  });
+  it('ohne Namen bleibt der Titel ohne Doppelpunkt', () => {
+    expect(importTitel({ created: true, name: '', zuordnungOffen: false })).toBe('Neue Person angelegt');
+    expect(importTitel({ created: false, zuordnungOffen: false })).toBe('Person war schon erfasst');
   });
   it('Zuordnung offen: abgeschwaecht, nicht «fertig»', () => {
-    expect(importTitel({ created: true, zuordnungOffen: true })).toBe('Mitarbeiter angelegt, Dokument noch nicht zugeordnet');
-    expect(importTitel({ created: false, zuordnungOffen: true })).toBe('Mitarbeiter aktualisiert, Dokument noch nicht zugeordnet');
+    expect(importTitel({ created: true, name: 'Anna Muster', zuordnungOffen: true })).toBe('Neue Person angelegt: Anna Muster, Dokument noch nicht zugeordnet');
+  });
+});
+
+// A-233 Teil B: gleiche Zeile wie «Meine Dokumente» (A-165).
+const FALL_A = 'b0f33ae9-1111-4222-8333-444444444444';
+const FALL_B = 'f5bd6abf-1111-4222-8333-444444444444';
+const pfad = (fall) => `user-1/generiert/vertrag-${fall}.pdf`;
+
+describe('A-233 Pensum und Beginn je Vertrag', () => {
+  it('Fall-Nummer kommt nur aus dem Pfad erzeugter Vertraege', () => {
+    expect(fallIdAusPfad(pfad(FALL_A))).toBe(FALL_A);
+    expect(fallIdAusPfad(`user-1/${FALL_A}-Vertrag.pdf`)).toBe(null);
+    expect(fallIdAusPfad(`user-1/generiert/zeugnis-${FALL_A}.pdf`)).toBe(null);
+    expect(fallIdAusPfad('user-1/generiert/vertrag-kaputt).pdf')).toBe(null);
+    expect(fallIdAusPfad(null)).toBe(null);
+  });
+  it('Wortlaut wie in «Meine Dokumente»', () => {
+    expect(vertragsDetail({ workload_percent: 80, employment_start: '2026-12-01' })).toBe('Pensum 80\u00a0%, Beginn 01.12.2026');
+    expect(vertragsDetail({ workload_percent: '62.50', employment_start: '2027-01-15' })).toBe('Pensum 62,5\u00a0%, Beginn 15.01.2027');
+    expect(vertragsDetail({ workload_percent: 50 })).toBe('Pensum 50\u00a0%');
+    expect(vertragsDetail({ employment_start: '2026-12-01' })).toBe('Beginn 01.12.2026');
+  });
+  it('fehlende oder ungueltige Werte ergeben nichts', () => {
+    expect(vertragsDetail(undefined)).toBe('');
+    expect(vertragsDetail({ workload_percent: 0, employment_start: '' })).toBe('');
+    expect(vertragsDetail({ workload_percent: 0.04, employment_start: 'kein Datum' })).toBe('');
+    expect(vertragsDetail({ workload_percent: -5 })).toBe('');
+    expect(vertragsDetail({ workload_percent: 'abc' })).toBe('');
+  });
+  const lade = (documents, authedFetch) => ladeVertragsFaelle({ documents, authedFetch, baseUrl: 'https://db.example.co', headers: { apikey: 'k' } });
+  it('eine Sammelabfrage, jede Fall-Nummer einmal', async () => {
+    const f = vi.fn(async () => ({ ok: true, json: async () => [{ id: FALL_A, workload_percent: 80 }] }));
+    const m = await lade([{ file_path: pfad(FALL_A) }, { file_path: pfad(FALL_A) }, { file_path: pfad(FALL_B) }, { file_path: 'user-1/x.pdf' }], f);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(f.mock.calls[0][0]).toBe(`https://db.example.co/rest/v1/contract_cases?id=in.(${FALL_A},${FALL_B})&select=id,workload_percent,employment_start`);
+    expect(m[FALL_A].workload_percent).toBe(80);
+    expect(m[FALL_B]).toBeUndefined();
+  });
+  it('ohne erzeugten Vertrag keine Abfrage', async () => {
+    const f = vi.fn();
+    expect(await lade([{ file_path: 'user-1/x.pdf' }], f)).toEqual({});
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('Fehler und Netzabbruch: keine Zeile, kein Wurf', async () => {
+    expect(await lade([{ file_path: pfad(FALL_A) }], async () => ({ ok: false, status: 500 }))).toEqual({});
+    expect(await lade([{ file_path: pfad(FALL_A) }], async () => { throw new Error('netz'); })).toEqual({});
+  });
+  it('Satz bei mehreren Personen ist ein Du-Satz ohne Eszett', () => {
+    expect(MSG_PERSON_MEHRDEUTIG).toMatch(/Lege es bitte in der Akte/);
+    expect(MSG_PERSON_MEHRDEUTIG).not.toMatch(/ß|—/);
   });
 });

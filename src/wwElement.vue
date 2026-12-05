@@ -165,14 +165,14 @@
                 </p>
               </div>
 
-              <!-- Auto-Verarbeitung Hinweis (sichtbar wenn Datei ausgewählt) -->
-              <div v-if="isArbeitsvertrag && selectedFile" class="hrk-note hrk-note--info hrk-note--icon">
+              <!-- Auto-Verarbeitung Hinweis (Arbeitsvertrag: schon bei der Kategorie; Police: wenn Datei ausgewählt) -->
+              <div v-if="isArbeitsvertrag" class="hrk-note hrk-note--info hrk-note--icon">
                 <svg class="hrk-icon hrk-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9" />
                   <line x1="12" y1="7.5" x2="12" y2="13" />
                   <circle cx="12" cy="16.3" r="0.15" fill="currentColor" stroke-width="2.4" />
                 </svg>
-                <span><strong>Emily ist aktiv.</strong> Nach dem Hochladen liest Emily den Vertrag automatisch und legt den Mitarbeiter an.</span>
+                <span><strong>Emily ist aktiv.</strong> Nach dem Hochladen liest Emily den Vertrag und sucht die Person: über die AHV-Nummer, sonst über Vorname, Nachname und, falls im Vertrag, Geburtsdatum. Findet sie niemanden, legt sie eine neue Person an.</span>
               </div>
               <div v-else-if="insuranceType && selectedFile" class="hrk-note hrk-note--info hrk-note--icon">
                 <svg class="hrk-icon hrk-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -190,7 +190,7 @@
               <!-- Auto-Import Ladeindikator -->
               <div v-if="importLoading" class="hrk-state hrk-state--inline">
                 <div class="hrk-spinner" aria-hidden="true"></div>
-                <p class="hrk-muted">Emily liest den Vertrag und legt den Mitarbeiter an …</p>
+                <p class="hrk-muted">Emily liest den Vertrag und sucht die Person …</p>
               </div>
 
               <!-- Auto-Import Fehler -->
@@ -203,12 +203,13 @@
                     <circle cx="12" cy="12" r="9" />
                     <polyline points="8 12.5 11 15.5 16 9.5" />
                   </svg>
-                  {{ titelImport({ created: importResult.employee_created, zuordnungOffen: !!zuordnungError }) }}
+                  {{ titelImport({ created: importResult.employee_created, name: employeeName(importResult.employee_id), zuordnungOffen: !!zuordnungError }) }}
                 </p>
                 <p v-if="importResult.employee_created" class="hrk-muted">
                   Onboarding-Checkliste gestartet.
                   <template v-if="importResult.case_id"> Vertragsentwurf erstellt.</template>
                 </p>
+                <p v-else-if="importResult.case_id" class="hrk-muted">Neuer Vertragsentwurf erstellt.</p>
                 <ul v-if="importResult.warnings && importResult.warnings.length" class="auto-result-card__warnings">
                   <li v-for="w in importResult.warnings" :key="w" class="hrk-muted auto-result-card__warning-item">
                     <svg class="hrk-icon hrk-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -334,6 +335,7 @@
                   </svg>
                   <div class="doc-item__body">
                     <p class="doc-item__name">{{ docLabel(doc).name }}</p>
+                    <p v-if="vertragsZeile(doc)" class="doc-item__detail hrk-muted hrk-small">{{ vertragsZeile(doc) }}</p>
                     <p class="doc-item__meta hrk-muted hrk-small">
                       <span class="hrk-badge hrk-badge--neutral">{{ docLabel(doc).category }}</span>
                       <template v-if="employeeName(doc.employee_id)">&nbsp;·&nbsp;{{ employeeName(doc.employee_id) }}</template>
@@ -431,6 +433,10 @@ import {
   uploadFehlerText,
   dokumentZuordnen,
   importTitel,
+  MSG_PERSON_MEHRDEUTIG,
+  fallIdAusPfad,
+  vertragsDetail,
+  ladeVertragsFaelle,
 } from './dokument-logik.js';
 
 // Stil A (Entscheid 13.10.2026): Gloock (Titel) und Archivo (Labels) nachladen, weil die App-Seite sie nicht von selbst
@@ -491,6 +497,8 @@ export default {
       importLoading: false,
       importResult: null,
       importError: '',
+      // A-233: Vertragsfaelle zu den erzeugten Vertraegen in der Liste { fallId: fall }
+      vertragsFaelle: {},
       zuordnungError: '',
       zuordnungLaeuft: false,
       zuordnungDocId: null,
@@ -606,6 +614,7 @@ export default {
 
   methods: {
     titelImport(a) { return importTitel(a); },
+    vertragsZeile(doc) { return vertragsDetail(this.vertragsFaelle[fallIdAusPfad(doc && doc.file_path)]); },
 
     // ── Infrastruktur ────────────────────────────────────────────────────────
 
@@ -979,6 +988,11 @@ export default {
         const data = await res.json().catch(() => []);
         // A7: Archivierte Dateien stehen unter «Meine Dokumente» im Archiv und sind nur dort wieder da.
         this.documents = Array.isArray(data) ? data.filter((d) => !d.geloescht_am) : [];
+        // A-233: nicht abwarten, die Zusatzzeile darf die Liste nicht aufhalten.
+        ladeVertragsFaelle({
+          documents: this.documents,
+          authedFetch: (...a) => this.authedFetch(...a), baseUrl: this.baseUrl, headers: this.authHeaders,
+        }).then((m) => { this.vertragsFaelle = m; });
       } catch (e) {
         this.listError = 'Keine Verbindung. Die Dokumentenliste konnte nicht geladen werden. Prüfe dein Internet und lade die Seite neu.';
       } finally {
@@ -1137,6 +1151,8 @@ export default {
         );
         const body = await res.json().catch(() => ({}));
         if (res.ok && body && body.success) {
+          // A-233: Liste neu laden, damit die Karte den gespeicherten Namen nennt (auch den neuer Personen).
+          await this.loadEmployees();
           this.importResult = body;
           this.emitEvent('employee-imported', {
             employee_id: body.employee_id,
@@ -1151,6 +1167,8 @@ export default {
             });
             if (!z.ok) { this.zuordnungError = z.satz; this.zuordnungDocId = docId; }
           }
+        } else if (res.status === 409 && body && body.code === 'person_mehrdeutig') {
+          this.importError = MSG_PERSON_MEHRDEUTIG;
         } else {
           const msg = String((body && (body.error || body.message)) || `HTTP ${res.status}`);
           this.importError = 'Der automatische Import hat nicht geklappt. Du kannst die Person von Hand erfassen. Das Dokument ist gespeichert.';
@@ -1502,6 +1520,7 @@ export default {
 .doc-item__icon { width: 1.4rem; height: 1.4rem; flex: none; color: var(--hrk-text-muted); }
 .doc-item__body { flex: 1 1 auto; min-width: 0; }
 .doc-item__name { font-weight: var(--hrk-fw-semibold); margin: 0 0 var(--hrk-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-item__detail { margin: 0 0 var(--hrk-space-1); }
 .doc-item__meta { margin: 0; }
 .doc-item__actions { display: flex; gap: var(--hrk-space-2); flex: none; }
 
