@@ -294,7 +294,7 @@ describe('importTitel', () => {
     expect(importTitel({ created: false, zuordnungOffen: false })).toBe('Person war schon erfasst');
   });
   it('Zuordnung offen: abgeschwaecht, nicht «fertig»', () => {
-    expect(importTitel({ created: true, name: 'Anna Muster', zuordnungOffen: true })).toBe('Neue Person angelegt: Anna Muster, Dokument noch nicht zugeordnet');
+    expect(importTitel({ created: true, name: 'Anna Muster', zuordnungOffen: true })).toBe('Neue Person angelegt: Anna Muster (Dokument noch nicht zugeordnet)');
   });
 });
 
@@ -343,7 +343,7 @@ describe('A-233 Pensum und Beginn je Vertrag', () => {
     expect(await lade([{ file_path: pfad(FALL_A) }], async () => { throw new Error('netz'); })).toEqual({});
   });
   it('Satz bei mehreren Personen ist ein Du-Satz ohne Eszett', () => {
-    expect(MSG_PERSON_MEHRDEUTIG).toMatch(/Lege es bitte in der Akte/);
+    expect(MSG_PERSON_MEHRDEUTIG).toMatch(/noch keiner Person zugeordnet\. Lege es bitte in der Akte/);
     expect(MSG_PERSON_MEHRDEUTIG).not.toMatch(/ß|—/);
   });
 });

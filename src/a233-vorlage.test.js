@@ -14,7 +14,7 @@ describe('A-233 Vorlage', () => {
   });
   it('Ergebnis-Karte übergibt den gespeicherten Namen', () => {
     expect(sfc).toContain('name: employeeName(importResult.employee_id)');
-    expect(sfc).toMatch(/await this\.loadEmployees\(\);\s+this\.importResult = body;/);
+    expect(sfc).toContain('await this.loadEmployees({ still: true });');
   });
   it('Liste zeigt die Zusatzzeile unter dem Namen', () => {
     expect(sfc).toMatch(/doc-item__name">\{\{ docLabel\(doc\)\.name \}\}<\/p>\s+<p v-if="vertragsZeile\(doc\)"/);

@@ -222,7 +222,7 @@
                 </ul>
                 <div v-if="zuordnungError" class="zuordnung-fehler">
                   <p class="hrk-field-error" role="alert">{{ zuordnungError }}</p>
-                  <button type="button" class="du-fw" :disabled="zuordnungLaeuft" :aria-busy="zuordnungLaeuft ? 'true' : null" @click="erneutZuordnen">Erneut zuordnen</button>
+                  <button v-if="zuordnungDocId" type="button" class="du-fw" :disabled="zuordnungLaeuft" :aria-busy="zuordnungLaeuft ? 'true' : null" @click="erneutZuordnen">Erneut zuordnen</button>
                 </div>
                 <div v-if="importResult.employee_id" class="auto-result-card__act">
                   <a :href="`/mitarbeiter-detail?id=${importResult.employee_id}`" class="du-lk">Mitarbeiter öffnen</a>
@@ -433,6 +433,7 @@ import {
   uploadFehlerText,
   dokumentZuordnen,
   importTitel,
+  MSG_ZUORDNUNG_FEHLT,
   MSG_PERSON_MEHRDEUTIG,
   fallIdAusPfad,
   vertragsDetail,
@@ -989,10 +990,11 @@ export default {
         // A7: Archivierte Dateien stehen unter «Meine Dokumente» im Archiv und sind nur dort wieder da.
         this.documents = Array.isArray(data) ? data.filter((d) => !d.geloescht_am) : [];
         // A-233: nicht abwarten, die Zusatzzeile darf die Liste nicht aufhalten.
+        const lauf = (this.faelleLauf = (this.faelleLauf || 0) + 1);
         ladeVertragsFaelle({
           documents: this.documents,
           authedFetch: (...a) => this.authedFetch(...a), baseUrl: this.baseUrl, headers: this.authHeaders,
-        }).then((m) => { this.vertragsFaelle = m; });
+        }).then((m) => { if (lauf === this.faelleLauf) this.vertragsFaelle = m; });
       } catch (e) {
         this.listError = 'Keine Verbindung. Die Dokumentenliste konnte nicht geladen werden. Prüfe dein Internet und lade die Seite neu.';
       } finally {
@@ -1005,10 +1007,13 @@ export default {
      * RPC get_user_employees, RLS-gefiltert). Scheitert der Aufruf, bleibt der
      * Upload moeglich, die Person ist dann nicht Pflicht.
      */
-    async loadEmployees() {
-      this.employeesLoading = true;
-      this.employeesError = '';
-      this.employeesLoaded = false;
+    async loadEmployees({ still = false } = {}) {
+      // A-233: «still» frischt nach dem Import nur auf; scheitert das, bleibt die geladene Liste stehen.
+      if (!still) {
+        this.employeesLoading = true;
+        this.employeesError = '';
+        this.employeesLoaded = false;
+      }
       try {
         const fields = ['id', 'firstname', 'lastname'].join(',');
         const url = `${this.baseUrl}/rest/v1/rpc/get_user_employees?select=${fields}&order=lastname.asc`;
@@ -1016,6 +1021,7 @@ export default {
           headers: { ...this.authHeaders, Accept: 'application/json' },
         });
         if (!res.ok) {
+          if (still) return;
           this.employees = [];
           this.employeesError = 'Die Mitarbeitenden konnten gerade nicht geladen werden. Du kannst das Dokument trotzdem hochladen.';
           return;
@@ -1025,6 +1031,7 @@ export default {
         this.employees = mapEmployees(list);
         this.employeesLoaded = true;
       } catch (e) {
+        if (still) return;
         this.employees = [];
         this.employeesError = 'Keine Verbindung. Die Mitarbeitenden konnten nicht geladen werden. Du kannst das Dokument trotzdem hochladen.';
       } finally {
@@ -1152,8 +1159,7 @@ export default {
         const body = await res.json().catch(() => ({}));
         if (res.ok && body && body.success) {
           // A-233: Liste neu laden, damit die Karte den gespeicherten Namen nennt (auch den neuer Personen).
-          await this.loadEmployees();
-          this.importResult = body;
+          await this.loadEmployees({ still: true });
           this.emitEvent('employee-imported', {
             employee_id: body.employee_id,
             employee_created: body.employee_created,
@@ -1166,7 +1172,13 @@ export default {
               docId, employeeId: body.employee_id,
             });
             if (!z.ok) { this.zuordnungError = z.satz; this.zuordnungDocId = docId; }
+            else this.zeigeZugeordnet(docId, body.employee_id);
+          } else if (body.employee_id) {
+            // Ohne Nummer der Zeile laesst sich nichts zuordnen: sagen statt schweigen.
+            this.zuordnungError = MSG_ZUORDNUNG_FEHLT;
           }
+          // Karte erst jetzt zeigen, damit der Titel nicht nachtraeglich umspringt.
+          this.importResult = body;
         } else if (res.status === 409 && body && body.code === 'person_mehrdeutig') {
           this.importError = MSG_PERSON_MEHRDEUTIG;
         } else {
@@ -1184,15 +1196,25 @@ export default {
       }
     },
 
+    /** A-233: die Zeile in der Liste nennt die Person sofort, nicht erst nach dem Neuladen. */
+    zeigeZugeordnet(docId, employeeId) {
+      this.documents = this.documents.map((d) => (d.id === docId ? { ...d, employee_id: employeeId } : d));
+    },
+
     /** Zuordnung Dokument/Person nochmal versuchen; bei Erfolg verschwindet der Satz. */
     async erneutZuordnen() {
       if (this.zuordnungLaeuft || !this.zuordnungDocId || !this.importResult || !this.importResult.employee_id) return;
       this.zuordnungLaeuft = true;
+      const docId = this.zuordnungDocId;
+      const employeeId = this.importResult.employee_id;
       try {
         const z = await dokumentZuordnen({
           authedFetch: (...a) => this.authedFetch(...a), baseUrl: this.baseUrl, headers: this.authHeaders,
-          docId: this.zuordnungDocId, employeeId: this.importResult.employee_id,
+          docId, employeeId,
         });
+        if (z.ok) this.zeigeZugeordnet(docId, employeeId);
+        // Inzwischen neu hochgeladen: das alte Ergebnis gehoert nicht auf die neue Karte.
+        if (docId !== this.zuordnungDocId) return;
         this.zuordnungError = z.ok ? '' : z.satz;
       } finally {
         this.zuordnungLaeuft = false;

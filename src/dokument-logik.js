@@ -244,13 +244,13 @@ export async function dokumentZuordnen({ authedFetch, baseUrl, headers, docId, e
 export function importTitel({ created, name, zuordnungOffen }) {
   const basis = created ? 'Neue Person angelegt' : 'Person war schon erfasst';
   const mitName = name ? `${basis}: ${name}` : basis;
-  return zuordnungOffen ? mitName + ', Dokument noch nicht zugeordnet' : mitName;
+  return zuordnungOffen ? mitName + ' (Dokument noch nicht zugeordnet)' : mitName;
 }
 
 // A-233: mehrere passende Personen (Function antwortet 409 «person_mehrdeutig»). Fester Satz,
 // gleicher Wortlaut wie MEHRDEUTIG_SATZ in import-contract-employee.
 export const MSG_PERSON_MEHRDEUTIG =
-  'Mehrere Personen passen zu diesem Vertrag. Darum haben wir niemanden neu angelegt und keinen Vertragsentwurf erstellt. Das Dokument ist gespeichert. Lege es bitte in der Akte der richtigen Person ab.';
+  'Mehrere Personen passen zu diesem Vertrag. Darum haben wir niemanden neu angelegt und keinen Vertragsentwurf erstellt. Das Dokument ist gespeichert, aber noch keiner Person zugeordnet. Lege es bitte in der Akte der richtigen Person nochmals ab.';
 
 // A-233 (Teil B): Zwei Verträge derselben Person heissen in der Liste gleich. Erzeugte Verträge
 // tragen die Fall-Nummer im Speicherpfad; Pensum und Beginn stehen in contract_cases.
