@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { autoFehlerSatz, buildExtractBody } from './dokument-logik.js';
+import { buildExtractBody } from './dokument-logik.js';
+import { autoFehlerSatz } from './autoFehlerSatz.js';
 import { SATZ_SERVER } from './fehlerSatz.mjs';
 
 const sfc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'wwElement.vue'), 'utf8');

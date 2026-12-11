@@ -422,11 +422,11 @@ import {
   INSURANCE_LABELS,
   MSG_POLICE_NUR_GELESEN,
   buildExtractBody,
-  autoFehlerSatz,
   ausgeleseneWerte,
   sichererDateiname,
   uploadFehlerText,
 } from './dokument-logik.js';
+import { autoFehlerSatz } from './autoFehlerSatz.js';
 
 // Stil A (Entscheid 13.10.2026): Gloock (Titel) und Archivo (Labels) nachladen, weil die App-Seite sie nicht von selbst
 // laedt. Eigener Link-Id, damit das Paket von header-pro/footer (id hrk-fonts) nicht verdraengt wird.

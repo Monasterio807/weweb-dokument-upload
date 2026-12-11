@@ -17,8 +17,6 @@
 // («/object/sign/…»). Ohne Praefix oeffnet sich ein Tab mit
 // {"error":"requested path is invalid"}. Muster aus beratung-raum.
 
-import { fehlerSatz } from './fehlerSatz.mjs';
-
 /** Werte, die der DB-CHECK erlaubt */
 export const DB_CATEGORIES = ['Arbeitsvertrag', 'Ausweiskopie', 'Zeugnis', 'Lohnabrechnung', 'Sonstiges'];
 /** Oberflaechen-Kategorien, die als «Sonstiges» gespeichert werden (Betriebsdokumente) */
@@ -216,20 +214,4 @@ export function uploadFehlerText(status, meldung) {
   if (status === 404 || /bucket not found/.test(m)) return 'Der Dokumenten-Speicher ist gerade nicht bereit. Versuche es später bitte nochmal.';
   if (status >= 500) return 'Der Speicher antwortet gerade nicht. Versuche es in ein paar Minuten bitte nochmal.';
   return `Das Hochladen hat nicht geklappt (Fehler ${status || '?'}). Versuche es bitte nochmal.`;
-}
-
-// P4 (A-197 F4, F11): Auto-Import und Police-Auslesen laufen erst, wenn das Dokument
-// schon gespeichert ist (uploadFile: nach saveMetadata ok). Darum haengt jeder neue
-// Satz «Das Dokument ist gespeichert.» an. Nur Grund, Kontingent, Bremse und Server
-// bekommen einen neuen Satz; alles andere (401, Rohcode, Umlaut-Ersatz) = alter Satz.
-export const SATZ_GESPEICHERT = 'Das Dokument ist gespeichert.';
-const AUTO_SATZ_ARTEN = ['grund', 'kontingent', 'bremse', 'server'];
-
-/** Satz fuer eine Fehler-Antwort von import-contract-employee / extract-insurance-data. */
-export function autoFehlerSatz({ status, data, headers }, alt) {
-  const r = fehlerSatz({ status, data, headers }, alt);
-  if (!AUTO_SATZ_ARTEN.includes(r.art)) return alt;
-  const satz = String(r.satz || '').trim();
-  if (!satz) return alt;
-  return satz.includes(SATZ_GESPEICHERT) ? satz : `${satz} ${SATZ_GESPEICHERT}`;
 }
