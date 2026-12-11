@@ -135,6 +135,10 @@ describe('Bausteine', () => {
     assert.equal(istKundenSatz('Sie ist schon angelegt. Prüf die Liste.'), true);
     assert.equal(istKundenSatz('Bitte prüfen Sie die Liste.'), false);
     assert.equal(istKundenSatz('Die AHV-Nummer fehlt noch.'), true);
+    assert.equal(istKundenSatz('Deine Finanzen sind hier nicht betroffen.'), true);
+    assert.equal(istKundenSatz('Die IBAN fehlt. Die SUVA-Police als JPEG geht auch.'), true);
+    assert.equal(istKundenSatz('Ergebnis: NaN Franken.'), false);
+    assert.equal(istKundenSatz('Bitte melden Sie sich neu an.'), false);
   });
   it('serverSatz: Text-Body und leere Antworten', () => {
     assert.equal(serverSatz('Der Link ist abgelaufen. Lade die Seite neu.'), 'Der Link ist abgelaufen. Lade die Seite neu.');

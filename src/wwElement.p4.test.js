@@ -83,11 +83,12 @@ describe.each([
   it('401: alter Satz', async () => {
     expect(await satz(res(401, { error: 'Nicht angemeldet. Bitte melde dich neu an.' }))).toBe(ALT);
   });
-  it('500: Server-Satz + gespeichert', async () => {
-    expect(await satz(res(500, { error: 'boom' }))).toBe(SATZ_SERVER + G);
+  it('500: alter Satz (kein «nochmal», sonst doppelter Upload)', async () => {
+    expect(await satz(res(500, { error: 'boom' }))).toBe(ALT);
+    expect(await satz(res(500, { error: 'boom' }))).not.toContain(SATZ_SERVER);
   });
-  it('503 nicht_verfuegbar: Server-Satz + gespeichert (kein 5xx-Text vom Server)', async () => {
-    expect(await satz(res(503, { error: 'nicht_verfuegbar', message: 'Das klappt gerade nicht. Versuch es später.' }))).toBe(SATZ_SERVER + G);
+  it('503 nicht_verfuegbar: alter Satz, kein 5xx-Text vom Server', async () => {
+    expect(await satz(res(503, { error: 'nicht_verfuegbar', message: 'Das klappt gerade nicht. Versuch es später.' }))).toBe(ALT);
   });
   it('Netzfehler: bisheriger Verbindungssatz bleibt (kein «nochmal», sonst doppelter Upload)', async () => {
     expect(await satz(new TypeError('Failed to fetch'))).toBe(NETZ);

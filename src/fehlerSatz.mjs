@@ -14,6 +14,8 @@
 //  - 4xx mit Kundensatz -> Satz vom Server (`message`, sonst `error`)
 //  - alles andere       -> `fallback`, also der Satz, den die Komponente schon
 //                          hat (Corina-Regel: bestehende Sätze bleiben gleich)
+// Hinweis: Retry-After ist im Browser nur lesbar, wenn der Server ihn per
+// Access-Control-Expose-Headers freigibt (heute nicht); sonst gilt der Serversatz.
 // Zeitgrenzen (AbortError) entscheidet die Komponente selbst: art 'zeit',
 // Satz = fallback. Dort darf nie blind «nochmal versuchen» stehen.
 // =============================================================================
@@ -46,18 +48,24 @@ const VERBOTEN = [
   /[_{}<>[\]\\|`]/,
   /https?:/i,
   /\b(HTTP|JSON|JWT|SQL|RLS|UUID|API)\b/,
-  /(Error|Exception|undefined|NaN|\[object|stack|violates|constraint|duplicate key|null value)/i,
+  /(Error|Exception|undefined|\[object|stack|violates|constraint|duplicate key|null value)/i,
+  /\bNaN\b/,
   /\b(the|please|failed|invalid|not found|unauthorized|forbidden|too many|request|internal)\b/i,
   /\b(Ihr|Ihre|Ihnen|Ihren|Ihrem|Ihres|Ihrer)\b/,
-  /(?<!^|[.!?»]\s)\bSie\b/,
+  /[^.!?»\s]\s+Sie\b/,
   /[@!]/,
   /^(Fehler|Error|Achtung)\s*:/i,
-  /\b[A-ZÄÖÜ]{4,}\b/,
   /\d{5,}/,
   /\b(Supabase|Edge|Function|Stripe-ID|KI|HR-Kollegin)\b/,
   /\u00DF/,
   /(fuer\b|ueber|moeglich|koenn|pruef|spaeter|waehl|gueltig|zurueck|loesch|aender|naechst|geraet|groesse|oeffn|muess|faellig|haelt|laeuft|bestaetig|unterstuetz|verfuegbar|einloes|eingeloest)/i,
 ];
+
+// Grosse Wörter sind Schreien, ausser bekannte Kürzel.
+const KUERZEL = ['IBAN', 'SUVA', 'HEIC', 'JPEG', 'WEBP'];
+function schreit(t) {
+  return (t.match(/[A-ZÄÖÜ]{4,}/g) || []).some((w) => !KUERZEL.includes(w));
+}
 
 export function istKundenSatz(text) {
   if (typeof text !== 'string') return false;
@@ -66,6 +74,7 @@ export function istKundenSatz(text) {
   if (!/\s/.test(t)) return false;
   if (!/^[A-ZÄÖÜ«]/.test(t)) return false;
   if (!/[.!?»]$/.test(t)) return false;
+  if (schreit(t)) return false;
   return !VERBOTEN.some((re) => re.test(t));
 }
 
