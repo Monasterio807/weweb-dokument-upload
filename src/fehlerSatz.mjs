@@ -8,7 +8,8 @@
 //                          über 60 s: «etwas später»; ohne Retry-After: Satz
 //                          vom Server (er kennt die Grenze), sonst W15-Satz
 //  - 429 Kontingent     -> Satz vom Server (Codes unten), sonst Satz der Komponente
-//  - kein Netz          -> fester Satz «Keine Internetverbindung …»
+//  - kein Netz (Browser meldet offline) -> «Keine Internetverbindung …»;
+//                          fetch wirft, Browser online -> Satz der Komponente
 //  - 5xx                -> fester Satz «Gerade klemmt es auf unserer Seite …»
 //                          (Server-Text bei 5xx nur mit { auch5xx: true })
 //  - 4xx mit Kundensatz -> Satz vom Server (`message`, sonst `error`)
@@ -98,6 +99,17 @@ export function retryAfterSekunden(headers) {
   }
 }
 
+// Ein geworfener fetch heisst nicht sicher «kein Netz»: stürzt die Function ab oder
+// fehlt der CORS-Kopf, wirft der Browser denselben TypeError. Darum Netz-Satz nur,
+// wenn der Browser selbst «offline» meldet; sonst bleibt der Satz der Komponente.
+export function istOffline() {
+  try {
+    return typeof navigator !== 'undefined' && navigator !== null && navigator.onLine === false;
+  } catch (_) {
+    return false;
+  }
+}
+
 function istAbbruch(fehler) {
   return !!fehler && (fehler.name === 'AbortError' || fehler.name === 'TimeoutError');
 }
@@ -119,7 +131,7 @@ function istAbbruch(fehler) {
 export function fehlerSatz({ status = null, data = null, headers = null, fehler = null } = {}, fallback = '', opt = {}) {
   if (istAbbruch(fehler)) return { art: 'zeit', satz: fallback };
   if (!status) {
-    if (fehler) return { art: 'netz', satz: SATZ_NETZ };
+    if (fehler && istOffline()) return { art: 'netz', satz: SATZ_NETZ };
     return { art: 'unbekannt', satz: fallback };
   }
   if (status === 429) {

@@ -51,10 +51,23 @@ describe('fehlerSatz: 429 trennen', () => {
 });
 
 describe('fehlerSatz: Netz, Server, Zeit', () => {
-  it('fetch wirft (keine Antwort): Netz-Satz', () => {
-    const r = fehlerSatz({ fehler: new TypeError('Failed to fetch') }, ALT);
+  const mitOnline = (wert, fn) => {
+    const alt = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: wert }, configurable: true, writable: true });
+    try { return fn(); } finally {
+      if (alt) Object.defineProperty(globalThis, 'navigator', alt); else delete globalThis.navigator;
+    }
+  };
+  it('fetch wirft und Browser offline: Netz-Satz', () => {
+    const r = mitOnline(false, () => fehlerSatz({ fehler: new TypeError('Failed to fetch') }, ALT));
     assert.equal(r.art, 'netz');
     assert.equal(r.satz, SATZ_NETZ);
+  });
+  it('fetch wirft, Browser online (Absturz, CORS): Satz der Komponente, nie «Keine Internetverbindung»', () => {
+    const r = mitOnline(true, () => fehlerSatz({ fehler: new TypeError('Failed to fetch') }, ALT));
+    assert.deepEqual(r, { art: 'unbekannt', satz: ALT });
+    const r2 = mitOnline(undefined, () => fehlerSatz({ fehler: new TypeError('Failed to fetch') }, ALT));
+    assert.equal(r2.satz, ALT);
   });
   it('Abbruch durch Zeitgrenze: Komponente entscheidet (fallback)', () => {
     const e = new Error('aborted'); e.name = 'AbortError';
