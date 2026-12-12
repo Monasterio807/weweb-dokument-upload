@@ -426,6 +426,7 @@ import {
   sichererDateiname,
   uploadFehlerText,
 } from './dokument-logik.js';
+import { autoFehlerSatz } from './autoFehlerSatz.js';
 
 // Stil A (Entscheid 13.10.2026): Gloock (Titel) und Archivo (Labels) nachladen, weil die App-Seite sie nicht von selbst
 // laedt. Eigener Link-Id, damit das Paket von header-pro/footer (id hrk-fonts) nicht verdraengt wird.
@@ -1142,8 +1143,11 @@ export default {
             }).catch(() => console.error('[dokument-upload] Verknuepfung Dokument/Person: Netzwerkfehler'));
           }
         } else {
-          const msg = String((body && (body.error || body.message)) || `HTTP ${res.status}`);
-          this.importError = 'Der automatische Import hat nicht geklappt. Du kannst die Person von Hand erfassen. Das Dokument ist gespeichert.';
+          // P4: kundentauglicher Grund vom Server (Abo, Bremse, Grösse, Format) oder Server-Satz; sonst alter Satz.
+          this.importError = autoFehlerSatz(
+            { status: res.status, data: body, headers: res.headers },
+            'Der automatische Import hat nicht geklappt. Du kannst die Person von Hand erfassen. Das Dokument ist gespeichert.'
+          );
         }
       } catch (e) {
         if (e && e.name === 'AbortError') {
@@ -1198,8 +1202,11 @@ export default {
             gespeichert: body.gespeichert === true,
           });
         } else {
-          const msg = String((body && (body.error || body.message)) || `HTTP ${res.status}`);
-          this.extractError = 'Das Auslesen hat nicht geklappt. Du kannst die Angaben unter «Betriebsangaben» von Hand eintragen. Das Dokument ist gespeichert.';
+          // P4: kundentauglicher Grund vom Server (Abo, Bremse, Grösse, Format) oder Server-Satz; sonst alter Satz.
+          this.extractError = autoFehlerSatz(
+            { status: res.status, data: body, headers: res.headers },
+            'Das Auslesen hat nicht geklappt. Du kannst die Angaben unter «Betriebsangaben» von Hand eintragen. Das Dokument ist gespeichert.'
+          );
         }
       } catch (e) {
         if (e && e.name === 'AbortError') {
