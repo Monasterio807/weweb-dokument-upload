@@ -12,6 +12,12 @@ const AUTO_SATZ_ARTEN = ['grund', 'kontingent', 'bremse'];
 
 /** Satz fuer eine Fehler-Antwort von import-contract-employee / extract-insurance-data. */
 export function autoFehlerSatz({ status, data, headers }, alt) {
+  // E-LOGIN-408-W (18.12.2026): der Import ist gesperrt, solange KTG- oder NBU-Satz im Betrieb fehlen.
+  // Der Server liefert den geprüften Satz selbst (422); den zeigen wir statt des allgemeinen Satzes.
+  if (data && data.error === 'versicherungssatz_fehlt' && typeof data.message === 'string' && data.message.trim()) {
+    const m = data.message.trim();
+    return m.includes(SATZ_GESPEICHERT) ? m : `${m} ${SATZ_GESPEICHERT}`;
+  }
   const r = fehlerSatz({ status, data, headers }, alt);
   if (!AUTO_SATZ_ARTEN.includes(r.art)) return alt;
   const satz = String(r.satz || '').trim();
